@@ -1,0 +1,534 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>旅遊行程規劃器 - 莫蘭迪風格</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500;700;900&display=swap" rel="stylesheet">
+    <!-- React & ReactDOM -->
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <!-- Babel for JSX -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- html2canvas -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    
+    <style>
+        body { font-family: 'Noto Sans TC', sans-serif; -webkit-tap-highlight-color: transparent; color: #4A4E52; }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        .snap-x { scroll-snap-type: x mandatory; }
+        .snap-center { scroll-snap-align: center; }
+        .fade-in { animation: fadeIn 0.4s ease-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        
+        svg.lucide-react { display: inline-block; vertical-align: middle; }
+    </style>
+</head>
+<body class="bg-[#F2F1ED]">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef, createElement, Fragment } = React;
+
+        /**
+         * 純 React 渲染的 Icon 組件
+         */
+        const Icon = ({ name, size = 20, className = "" }) => {
+            const iconDefinition = window.lucide?.icons[name];
+            if (!iconDefinition) return null;
+
+            return (
+                <svg
+                    xmlns="http://www.w3.org/2000/svg"
+                    width={size}
+                    height={size}
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    className={`lucide-react lucide-${name.toLowerCase()} ${className}`}
+                >
+                    {iconDefinition.map(([tag, attrs], index) => 
+                        React.createElement(tag, { ...attrs, key: index })
+                    )}
+                </svg>
+            );
+        };
+
+        // 莫蘭迪配色主題配置
+        const THEMES = [
+            { id: 'morandi-blue', name: '霧霾藍', color: 'bg-[#96ABB1]', text: 'text-[#5E6D72]', border: 'border-[#D1D9DB]', light: 'bg-[#E5EAEC]', ring: 'ring-[#96ABB1]', btn: 'bg-[#85999F] hover:bg-[#74888D]' },
+            { id: 'morandi-green', name: '灰豆綠', color: 'bg-[#A3B18A]', text: 'text-[#588157]', border: 'border-[#DADFC9]', light: 'bg-[#EDF1E4]', ring: 'ring-[#A3B18A]', btn: 'bg-[#91A078] hover:bg-[#7F8E66]' },
+            { id: 'morandi-rose', name: '煙粉色', color: 'bg-[#D8A7B1]', text: 'text-[#A6757F]', border: 'border-[#F4E9EB]', light: 'bg-[#FAF5F6]', ring: 'ring-[#D8A7B1]', btn: 'bg-[#C996A1] hover:bg-[#BA8792]' },
+            { id: 'morandi-yellow', name: '暖陽薑黃', color: 'bg-[#E2C275]', text: 'text-[#8B733D]', border: 'border-[#E9D9B4]', light: 'bg-[#F9F6ED]', ring: 'ring-[#E2C275]', btn: 'bg-[#C4A65C] hover:bg-[#B2954F]' },
+            { id: 'morandi-taupe', name: '燕麥色', color: 'bg-[#B1A796]', text: 'text-[#7D7465]', border: 'border-[#DED9D1]', light: 'bg-[#F2F0EC]', ring: 'ring-[#B1A796]', btn: 'bg-[#A19786] hover:bg-[#8F8574]' },
+            { id: 'morandi-lavender', name: '丁香灰', color: 'bg-[#B1A7C1]', text: 'text-[#7B6F8A]', border: 'border-[#EFECF2]', light: 'bg-[#F8F7FA]', ring: 'ring-[#B1A7C1]', btn: 'bg-[#9D91B1] hover:bg-[#8B7F9F]' },
+            { id: 'morandi-clay', name: '陶泥色', color: 'bg-[#C19A8B]', text: 'text-[#8D6B5E]', border: 'border-[#E6D8D2]', light: 'bg-[#F6F1EF]', ring: 'ring-[#C19A8B]', btn: 'bg-[#B0897A] hover:bg-[#9F7869]' },
+            { id: 'morandi-shadow', name: '冷石灰', color: 'bg-[#8E9794]', text: 'text-[#5E6663]', border: 'border-[#D1D6D4]', light: 'bg-[#E7E9E8]', ring: 'ring-[#8E9794]', btn: 'bg-[#7D8683] hover:bg-[#6C7572]' },
+        ];
+
+        // 標籤類別配置
+        const CATEGORIES = [
+            { label: '交通', icon: 'Plane', color: 'text-[#5E6D72] bg-[#D1D9DB] border-[#BDC8CB]' },
+            { label: '景點', icon: 'Camera', color: 'text-[#588157] bg-[#DADFC9] border-[#C7CDB4]' },
+            { label: '美食', icon: 'Utensils', color: 'text-[#8D6B5E] bg-[#E6D8D2] border-[#D4C3BC]' },
+            { label: '住宿', icon: 'Home', color: 'text-[#A6757F] bg-[#F4E9EB] border-[#E8D4D8]' },
+            { label: '休閒', icon: 'Coffee', color: 'text-[#7B6F8A] bg-[#EFECF2] border-[#DED7E5]' },
+        ];
+
+        function App() {
+            const [tripInfo, setTripInfo] = useState({
+                name: '東京探索：建築與和服之約',
+                author: '旅行愛好者',
+                description: '這是一場結合現代摩登與江戶風情的東京之旅。我們將漫步在淺草的舊街區，同時體驗澀谷的最前衛建築。',
+                themeId: 'morandi-blue'
+            });
+
+            const [days, setDays] = useState([
+                { 
+                    id: 1, 
+                    title: 'DAY 1', 
+                    items: [
+                        { id: 101, time: '09:30', activity: '成田機場抵達', location: 'Narita Airport Terminal 1', category: '交通', notes: '記得先去櫃檯領取預訂的 Skyliner 車票' },
+                        { id: 102, time: '13:00', activity: '淺草寺雷門漫步', location: '東京都台東區淺草2-3-1', category: '景點', notes: '附近有很多特色人形燒' },
+                        { id: 103, time: '18:30', activity: '敘敘苑燒肉晚餐', location: '晴空塔 30F', category: '美食', notes: '已預約窗邊席' },
+                        { id: 104, time: '21:00', activity: '入住上野飯店', location: 'Ueno Hotel', category: '住宿', notes: '確認有提供免費早餐' }
+                    ] 
+                },
+                { id: 2, title: 'DAY 2', items: [] },
+                { id: 3, title: 'DAY 3', items: [] }
+            ]);
+
+            const [activeDayId, setActiveDayId] = useState(1);
+            const [isItemModalOpen, setIsItemModalOpen] = useState(false);
+            const [isTripModalOpen, setIsTripModalOpen] = useState(false);
+            const [editingItem, setEditingItem] = useState(null);
+            const [isExporting, setIsExporting] = useState(false);
+            const [isPreview, setIsPreview] = useState(false);
+            
+            const exportAllRef = useRef(null);
+            const currentTheme = THEMES.find(t => t.id === tripInfo.themeId) || THEMES[0];
+            
+            const [itemFormState, setItemFormState] = useState({ 
+                time: '09:00', activity: '', location: '', category: '景點', notes: '' 
+            });
+            const [tripFormState, setTripFormState] = useState({ ...tripInfo });
+
+            const activeDay = days.find(d => d.id === activeDayId) || days[0];
+
+            const addDay = () => {
+                const newId = days.length > 0 ? Math.max(...days.map(d => d.id)) + 1 : 1;
+                setDays([...days, { id: newId, title: `DAY ${newId}`, items: [] }]);
+                setActiveDayId(newId);
+            };
+
+            const deleteDay = (id, e) => {
+                e.stopPropagation();
+                if (days.length === 1) return;
+                const newDays = days.filter(d => d.id !== id);
+                setDays(newDays);
+                if (activeDayId === id) setActiveDayId(newDays[0].id);
+            };
+
+            const openItemModal = (item = null) => {
+                if (item) {
+                    setEditingItem(item);
+                    setItemFormState({ ...item });
+                } else {
+                    setEditingItem(null);
+                    setItemFormState({ time: '09:00', activity: '', location: '', category: '景點', notes: '' });
+                }
+                setIsItemModalOpen(true);
+            };
+
+            const handleSaveItem = (e) => {
+                e.preventDefault();
+                if (!itemFormState.activity) return;
+                const updatedDays = days.map(day => {
+                    if (day.id === activeDayId) {
+                        let newItems = editingItem 
+                            ? day.items.map(item => item.id === editingItem.id ? { ...itemFormState, id: item.id } : item)
+                            : [...day.items, { ...itemFormState, id: Date.now() }];
+                        newItems.sort((a, b) => a.time.localeCompare(b.time));
+                        return { ...day, items: newItems };
+                    }
+                    return day;
+                });
+                setDays(updatedDays);
+                setIsItemModalOpen(false);
+            };
+
+            const handleSaveTripInfo = (e) => {
+                e.preventDefault();
+                setTripInfo({ ...tripFormState });
+                setIsTripModalOpen(false);
+            };
+
+            const deleteItem = (itemId) => {
+                const updatedDays = days.map(day => {
+                    if (day.id === activeDayId) {
+                        return { ...day, items: day.items.filter(item => item.id !== itemId) };
+                    }
+                    return day;
+                });
+                setDays(updatedDays);
+            };
+
+            const handleExportImage = async () => {
+                if (typeof window.html2canvas === 'undefined' || !exportAllRef.current) return;
+                setIsExporting(true);
+                await new Promise(resolve => setTimeout(resolve, 800));
+                try {
+                    const canvas = await window.html2canvas(exportAllRef.current, { 
+                        scale: 2, 
+                        backgroundColor: '#FFFFFF', 
+                        windowWidth: 1200, 
+                        useCORS: true 
+                    });
+                    const link = document.createElement("a");
+                    link.href = canvas.toDataURL("image/png");
+                    link.download = `${tripInfo.name}.png`;
+                    link.click();
+                } catch (err) { console.error(err); }
+                setIsExporting(false);
+            };
+
+            return (
+                <div className={`min-h-screen flex flex-col md:flex-row transition-all duration-500 ${isPreview ? 'bg-white' : 'bg-[#F2F1ED]'}`}>
+                    
+                    {/* 側邊導航 */}
+                    {!isPreview && (
+                        <aside className="w-full md:w-64 lg:w-72 bg-white border-b md:border-r border-[#E8E6E1] sticky top-0 z-40 shrink-0 md:h-screen flex flex-col shadow-sm">
+                            <div className="p-4 md:p-8 flex flex-col h-full">
+                                <div className="hidden md:flex items-center gap-2 mb-8 px-1">
+                                    <Icon name="Calendar" size={20} className="text-[#8E9794]" />
+                                    <h2 className="text-[11px] font-bold uppercase tracking-[0.3em] text-[#8E9794]">旅程規劃</h2>
+                                </div>
+                                
+                                <div className="flex md:flex-col gap-1.5 overflow-x-auto no-scrollbar snap-x px-1 pb-1 md:pb-0">
+                                    {days.map((day) => (
+                                        <div 
+                                            key={day.id} 
+                                            onClick={() => setActiveDayId(day.id)} 
+                                            className={`snap-center shrink-0 group flex items-center justify-between py-2.5 md:py-3 px-5 md:px-4 rounded-xl cursor-pointer transition-all border ${activeDayId === day.id ? `${currentTheme.color} border-transparent text-white shadow-sm` : 'bg-white border-[#F0EEE9] text-[#A6A29A] hover:border-[#DED9D1] hover:text-[#5E6D72]'}`}
+                                        >
+                                            <span className="text-xs md:text-sm font-bold uppercase tracking-widest whitespace-nowrap">{day.title}</span>
+                                            <button onClick={(e) => deleteDay(day.id, e)} className={`ml-3 p-1 rounded-full hover:bg-black/10 transition-all ${activeDayId === day.id ? 'opacity-100' : 'hidden md:block opacity-0 group-hover:opacity-100'}`}>
+                                                <Icon name="Trash2" size={14} />
+                                            </button>
+                                        </div>
+                                    ))}
+                                    <button onClick={addDay} className="snap-center shrink-0 flex items-center justify-center p-2.5 md:p-3 rounded-xl text-[#DED9D1] hover:text-[#5E6D72] hover:bg-[#F8F7F4] transition-all border border-dashed border-[#DED9D1] min-w-[50px] md:mt-2">
+                                        <Icon name="Plus" size={20} />
+                                    </button>
+                                </div>
+                            </div>
+                        </aside>
+                    )}
+
+                    {/* 主內容區域 */}
+                    <main className="flex-1 flex flex-col min-w-0 bg-white md:bg-transparent overflow-x-hidden relative">
+                        {/* 工具列 */}
+                        <nav className="px-3 md:px-8 py-3.5 flex justify-between items-center bg-white/80 backdrop-blur-md sticky top-0 z-30 border-b border-[#E8E6E1] shadow-sm">
+                            <div className="flex items-center gap-2 md:gap-2.5">
+                                <div className={`p-1.5 rounded-lg ${currentTheme.light} ${currentTheme.text}`}>
+                                    <Icon name="Sparkles" size={16} />
+                                </div>
+                                <span className="text-[10px] md:text-xs font-bold uppercase tracking-[0.2em] text-[#8E9794]">
+                                    {isPreview ? '預覽' : '編輯'}
+                                </span>
+                            </div>
+                            <div className="flex items-center gap-1.5 md:gap-4">
+                                <button onClick={() => setIsPreview(!isPreview)} className={`flex items-center gap-1.5 px-2.5 md:px-4 py-2 rounded-xl border text-xs md:text-sm font-bold transition-all ${isPreview ? `${currentTheme.color} text-white border-transparent shadow-sm` : 'text-[#5E6D72] border-[#DED9D1] bg-white hover:bg-[#F8F7F4]'}`}>
+                                    {isPreview ? <Icon name="EyeOff" size={16} /> : <Icon name="Eye" size={16} />}
+                                    <span className="inline">{isPreview ? '關閉預覽' : '模式預覽'}</span>
+                                </button>
+                                <button onClick={handleExportImage} disabled={isExporting} className={`flex items-center gap-1.5 px-2.5 md:px-4 py-2 rounded-xl text-white text-xs md:text-sm font-bold active:scale-95 disabled:bg-[#DED9D1] transition-all shadow-md ${currentTheme.btn}`}>
+                                    {isExporting ? <Icon name="Loader2" size={16} /> : <Icon name="Download" size={16} />}
+                                    <span className="inline">{isExporting ? '生成中' : '匯出圖卡'}</span>
+                                </button>
+                            </div>
+                        </nav>
+
+                        <div className={`px-4 md:px-12 py-8 md:py-16 max-w-4xl w-full mx-auto ${isPreview ? 'bg-white' : ''}`}>
+                            {/* 行程資訊卡片 */}
+                            <header 
+                                className={`group relative transition-all duration-500 rounded-3xl mb-12 ${isPreview ? 'p-0 mb-16' : 'cursor-pointer border border-[#E8E6E1] bg-white p-7 md:p-12 hover:border-[#B1A796] hover:shadow-xl hover:shadow-[#F0EEE9] active:scale-[0.99]'}`} 
+                                onClick={() => !isPreview && setIsTripModalOpen(true)}
+                            >
+                                <div className="max-w-2xl">
+                                    <h1 className="font-bold text-[#4A4E52] tracking-tight transition-all text-2xl md:text-5xl mb-6 leading-tight">
+                                        {tripInfo.name}
+                                    </h1>
+                                    <div className="flex items-center gap-3 mb-8">
+                                        <div className={`flex items-center gap-2 text-sm md:text-base font-bold uppercase tracking-widest ${currentTheme.text} px-5 py-2 rounded-full ${currentTheme.light}`}>
+                                            <Icon name="User" size={16} className="text-current opacity-70" />
+                                            <span>{tripInfo.author}</span>
+                                        </div>
+                                    </div>
+                                    <p className="text-[#8E9794] text-sm md:text-lg font-medium leading-relaxed">
+                                        {tripInfo.description}
+                                    </p>
+                                </div>
+                                {!isPreview && (
+                                    <div className="absolute top-6 right-6 p-3 rounded-full bg-[#F8F7F4] text-[#DED9D1] group-hover:bg-[#5E6D72] group-hover:text-white transition-all shadow-sm">
+                                        <Icon name="Edit3" size={18} />
+                                    </div>
+                                )}
+                            </header>
+
+                            {/* 內容清單 */}
+                            <section className="fade-in">
+                                {isPreview ? (
+                                    // 預覽模式
+                                    <div className="space-y-20">
+                                        {days.map((day) => (
+                                            <div key={day.id} className="space-y-12">
+                                                <div className="flex items-center gap-6">
+                                                    <div className={`px-6 py-2 rounded-2xl ${currentTheme.color} text-white text-xs font-bold tracking-[0.4em] uppercase shadow-md`}>
+                                                        {day.title}
+                                                    </div>
+                                                    <div className="h-px flex-1 bg-[#E8E6E1]"></div>
+                                                </div>
+                                                <div className="relative pl-6 md:pl-20">
+                                                    {day.items.length > 0 && <div className={`absolute left-3 md:left-[39px] top-6 bottom-6 w-px bg-[#E8E6E1]`}></div>}
+                                                    <div className="space-y-12">
+                                                        {day.items.length === 0 ? <p className="text-[#A6A29A] italic pl-4">這天暫無行程。</p> : day.items.map((item) => (
+                                                            <div key={item.id} className="relative">
+                                                                <div className={`absolute -left-[2.15rem] md:-left-[4.2rem] top-1 md:top-2 w-4 h-4 md:w-5 md:h-5 rounded-full bg-white border-2 ${currentTheme.color.replace('bg-', 'border-')} z-10`}></div>
+                                                                <div className="flex flex-col gap-4">
+                                                                    <div className="flex flex-wrap items-center gap-3 md:gap-6">
+                                                                        <time className={`text-base md:text-2xl font-bold ${currentTheme.text} ${currentTheme.light} px-3 py-1 rounded-lg`}>{item.time}</time>
+                                                                        <h3 className="text-xl md:text-3xl font-bold text-[#4A4E52] tracking-tight">{item.activity}</h3>
+                                                                        <span className={`text-xs md:text-sm font-bold tracking-widest px-4 py-1 rounded-full border ${CATEGORIES.find(c => c.label === item.category)?.color || 'bg-[#F2F1ED] text-[#8E9794]'}`}>
+                                                                            {item.category}
+                                                                        </span>
+                                                                    </div>
+                                                                    <div className="space-y-2.5 pl-1">
+                                                                        {item.location && <div className="flex items-center gap-2 text-sm md:text-base font-medium text-[#8E9794]"><Icon name="MapPin" size={16} className="text-[#DED9D1]" />{item.location}</div>}
+                                                                        {item.notes && <div className="flex items-start gap-2.5 text-xs md:text-sm text-[#8E9794] font-medium bg-[#F8F7F4] p-4 rounded-2xl border border-[#F0EEE9] max-w-2xl"><Icon name="StickyNote" size={14} className="mt-0.5 shrink-0 opacity-40" />{item.notes}</div>}
+                                                                    </div>
+                                                                </div>
+                                                            </div>
+                                                        ))}
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                ) : (
+                                    // 編輯模式
+                                    <div className="space-y-10">
+                                        <div className="flex flex-col sm:flex-row items-center justify-between gap-6">
+                                            <div className="flex items-center gap-4">
+                                                <div className={`w-2 h-10 ${currentTheme.color} rounded-full opacity-60 shadow-sm`}></div>
+                                                <h2 className={`text-2xl md:text-4xl font-bold ${currentTheme.text} tracking-tight opacity-80`}>{activeDay.title}</h2>
+                                            </div>
+                                            <button onClick={() => openItemModal()} className={`w-full sm:w-auto flex items-center justify-center gap-2 px-8 py-3.5 rounded-2xl text-white font-bold text-sm uppercase tracking-widest transition-all active:scale-95 shadow-md ${currentTheme.btn}`}>
+                                                <Icon name="Plus" size={20} />
+                                                <span>新增項目</span>
+                                            </button>
+                                        </div>
+
+                                        <div className="relative">
+                                            {activeDay.items.length > 0 && <div className={`absolute left-5 md:left-7 top-6 bottom-6 w-px bg-[#E8E6E1]`}></div>}
+                                            <div className="space-y-6">
+                                                {activeDay.items.length === 0 ? (
+                                                    <div className="py-20 text-center bg-white rounded-3xl border border-[#F0EEE9] flex flex-col items-center gap-4 shadow-sm">
+                                                        <div className="p-6 bg-[#F8F7F4] rounded-full text-[#DED9D1]"><Icon name="Calendar" size={56} /></div>
+                                                        <p className="text-[#A6A29A] font-medium">點擊上方按鈕規劃今日行程</p>
+                                                    </div>
+                                                ) : activeDay.items.map((item) => (
+                                                    <div key={item.id} className="relative pl-12 md:pl-16 group">
+                                                        <div className="absolute left-3.5 md:left-5.5 top-8 w-4 h-4 rounded-full bg-white border border-[#DED9D1] z-10 group-hover:scale-125 transition-all shadow-sm"></div>
+                                                        <div className="bg-white border border-[#F0EEE9] p-5 md:p-6 rounded-2xl shadow-sm hover:shadow-lg hover:border-[#DED9D1] transition-all cursor-pointer flex flex-col md:flex-row md:items-center justify-between gap-6" onClick={() => openItemModal(item)}>
+                                                            <div className="flex-1 space-y-3">
+                                                                <div className="flex flex-wrap items-center gap-3">
+                                                                    <span className={`text-xs font-bold ${currentTheme.text} ${currentTheme.light} px-2.5 py-1 rounded-lg`}>{item.time}</span>
+                                                                    <h3 className="text-xl md:text-2xl font-bold text-[#4A4E52] tracking-tight">{item.activity}</h3>
+                                                                    <span className={`text-[11px] md:text-xs font-bold tracking-widest px-3 py-1 rounded-full border ${CATEGORIES.find(c => c.label === item.category)?.color || 'bg-[#F2F1ED] text-[#8E9794]'}`}>
+                                                                        {item.category}
+                                                                    </span>
+                                                                </div>
+                                                                {item.location && <div className="flex items-center gap-2 text-xs md:text-sm font-medium text-[#A6A29A]"><Icon name="MapPin" size={14} className="opacity-50" />{item.location}</div>}
+                                                                
+                                                                {item.notes && (
+                                                                    <div className="flex items-start gap-2 mt-2 py-2 px-3 bg-[#F8F7F4] border border-[#F0EEE9] rounded-xl text-[11px] md:text-xs text-[#8E9794] font-medium">
+                                                                        <Icon name="StickyNote" size={12} className="mt-0.5 shrink-0 opacity-30" />
+                                                                        {/* 修正：顯示完整內容，移除斜體 */}
+                                                                        <p className="whitespace-pre-wrap">{item.notes}</p>
+                                                                    </div>
+                                                                )}
+                                                            </div>
+                                                            <div className="flex items-center gap-2 pt-4 md:pt-0 border-t md:border-t-0 border-[#F8F7F4]">
+                                                                <button onClick={(e) => { e.stopPropagation(); openItemModal(item); }} className="flex-1 p-2.5 rounded-xl bg-[#F8F7F4] text-[#A6A29A] hover:bg-[#5E6D72] hover:text-white transition-all shadow-sm"><Icon name="Pencil" size={16} /></button>
+                                                                <button onClick={(e) => { e.stopPropagation(); deleteItem(item.id); }} className="flex-1 p-2.5 rounded-xl bg-[#FAF5F6] text-[#A6757F] hover:bg-[#A6757F] hover:text-white transition-all shadow-sm"><Icon name="Trash2" size={16} /></button>
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    </div>
+                                )}
+                            </section>
+                        </div>
+
+                        {/* 隱藏匯出專用畫布 */}
+                        <div className="absolute left-[-9999px] top-0 pointer-events-none">
+                            <div ref={exportAllRef} className="w-[1200px] p-24 bg-white flex flex-col gap-12 text-[#4A4E52]">
+                                <div className={`border-b-4 ${currentTheme.color.replace('bg-', 'border-')} pb-16`}>
+                                    <h1 className="text-8xl font-bold text-[#4A4E52] mb-10 tracking-tight">{tripInfo.name}</h1>
+                                    <div className={`text-4xl font-bold uppercase tracking-[0.3em] ${currentTheme.text} mb-4 flex items-center gap-4 opacity-80`}>
+                                        <Icon name="User" size={40} className="text-current" />
+                                        <span>規劃者：{tripInfo.author}</span>
+                                    </div>
+                                    <p className="text-[#8E9794] text-2xl font-medium leading-relaxed max-w-5xl">{tripInfo.description}</p>
+                                </div>
+                                {days.map((day) => (
+                                    <div key={day.id} className="space-y-12 mb-16">
+                                        <div className="flex items-center gap-10">
+                                            <div className={`px-10 py-3 rounded-3xl ${currentTheme.color} text-white text-2xl font-bold tracking-[0.5em] uppercase shadow-md`}>{day.title}</div>
+                                            <div className="h-px flex-1 bg-[#E8E6E1]"></div>
+                                        </div>
+                                        <div className="relative pl-32">
+                                            {day.items.length > 0 && <div className={`absolute left-[45px] top-12 bottom-12 w-px bg-[#E8E6E1]`}></div>}
+                                            <div className="space-y-16">
+                                                {day.items.map((item) => (
+                                                    <div key={item.id} className="relative">
+                                                        <div className={`absolute -left-[63px] top-4 w-10 h-10 rounded-full bg-white border-4 ${currentTheme.color.replace('bg-', 'border-')} z-10`}></div>
+                                                        <div className="flex flex-col gap-10">
+                                                            <div className="flex items-center gap-10">
+                                                                <span className={`text-3xl font-bold ${currentTheme.text} ${currentTheme.light} px-7 py-2 rounded-2xl`}>{item.time}</span>
+                                                                <h3 className="text-6xl font-bold text-[#4A4E52] tracking-tight">{item.activity}</h3>
+                                                                <span className={`text-2xl font-bold tracking-widest px-10 py-3 rounded-full border border-[#F0EEE9] ${CATEGORIES.find(c => c.label === item.category)?.color || 'bg-[#F2F1ED] text-[#8E9794]'}`}>{item.category}</span>
+                                                            </div>
+                                                            <div className="space-y-6 ml-2">
+                                                                {item.location && (
+                                                                    <div className="text-3xl font-medium text-[#8E9794] flex items-center gap-4">
+                                                                        <Icon name="MapPin" size={32} className="opacity-40" />
+                                                                        {item.location}
+                                                                    </div>
+                                                                )}
+                                                                {item.notes && (
+                                                                    <div className="text-2xl text-[#8E9794] font-medium leading-relaxed max-w-5xl bg-[#F8F7F4] p-12 rounded-[2.5rem] border border-[#F0EEE9] flex items-start gap-6">
+                                                                        <Icon name="StickyNote" size={28} className="mt-2 shrink-0 opacity-30" />
+                                                                        <p className="whitespace-pre-wrap">{item.notes}</p>
+                                                                    </div>
+                                                                )}
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    </main>
+
+                    {/* 行程項目編輯彈窗 */}
+                    {isItemModalOpen && (
+                        <div className="fixed inset-0 bg-black/20 backdrop-blur-sm z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-300">
+                            <div className="w-full max-w-lg bg-white rounded-t-3xl sm:rounded-3xl p-8 md:p-10 shadow-2xl animate-in slide-in-from-bottom-10 duration-500 max-h-[90vh] overflow-y-auto no-scrollbar border border-[#F0EEE9]">
+                                <div className="flex justify-between items-center mb-10">
+                                    <div className="flex items-center gap-3">
+                                        <div className={`w-2 h-8 ${currentTheme.color} rounded-full opacity-60`}></div>
+                                        <h3 className="text-xl font-bold text-[#4A4E52] tracking-widest uppercase opacity-80">行程細節</h3>
+                                    </div>
+                                    <button onClick={() => setIsItemModalOpen(false)} className="text-[#DED9D1] hover:text-[#5E6D72] transition-all p-2 rounded-full hover:bg-[#F8F7F4]"><Icon name="X" size={28} /></button>
+                                </div>
+                                <form onSubmit={handleSaveItem} className="space-y-6">
+                                    <div className="grid grid-cols-2 gap-4">
+                                        <div className="bg-[#F8F7F4] border border-[#F0EEE9] p-4 rounded-2xl focus-within:border-[#B1A796] transition-all">
+                                            <label className="text-[11px] font-bold uppercase text-[#A6A29A] block mb-1.5 tracking-widest">時間</label>
+                                            <input type="time" required value={itemFormState.time} onChange={(e) => setItemFormState({...itemFormState, time: e.target.value})} className="w-full text-lg font-bold focus:outline-none bg-transparent text-[#4A4E52]" />
+                                        </div>
+                                        <div className="bg-[#F8F7F4] border border-[#F0EEE9] p-4 rounded-2xl focus-within:border-[#B1A796] transition-all">
+                                            <label className="text-[11px] font-bold uppercase text-[#A6A29A] block mb-1.5 tracking-widest">類別</label>
+                                            <select value={itemFormState.category} onChange={(e) => setItemFormState({...itemFormState, category: e.target.value})} className="w-full text-sm font-bold focus:outline-none bg-transparent appearance-none text-[#4A4E52]">
+                                                {CATEGORIES.map(cat => <option key={cat.label} value={cat.label}>{cat.label}</option>)}
+                                            </select>
+                                        </div>
+                                    </div>
+                                    <div className="bg-[#F8F7F4] border border-[#F0EEE9] p-4 rounded-2xl focus-within:border-[#B1A796] transition-all">
+                                        <label className="text-[11px] font-bold uppercase text-[#A6A29A] block mb-1.5 tracking-widest">名稱</label>
+                                        <input type="text" placeholder="例如：淺草寺漫步" required value={itemFormState.activity} onChange={(e) => setItemFormState({...itemFormState, activity: e.target.value})} className="w-full text-lg font-bold focus:outline-none bg-transparent text-[#4A4E52]" />
+                                    </div>
+                                    <div className="bg-[#F8F7F4] border border-[#F0EEE9] p-4 rounded-2xl focus-within:border-[#B1A796] transition-all">
+                                        <label className="text-[11px] font-bold uppercase text-[#A6A29A] block mb-1.5 tracking-widest">地點</label>
+                                        <input type="text" placeholder="輸入名稱或地址" value={itemFormState.location} onChange={(e) => setItemFormState({...itemFormState, location: e.target.value})} className="w-full text-sm font-bold focus:outline-none bg-transparent text-[#4A4E52]" />
+                                    </div>
+                                    <div className="bg-[#F8F7F4] border border-[#F0EEE9] p-4 rounded-2xl focus-within:border-[#B1A796] transition-all">
+                                        <label className="text-[11px] font-bold uppercase text-[#A6A29A] block mb-1.5 tracking-widest">備註</label>
+                                        <textarea rows="3" placeholder="補充說明..." value={itemFormState.notes} onChange={(e) => setItemFormState({...itemFormState, notes: e.target.value})} className="w-full text-sm font-medium focus:outline-none bg-transparent resize-none no-scrollbar text-[#8E9794]" />
+                                    </div>
+                                    <button type="submit" className={`w-full py-5 text-white font-bold text-base rounded-2xl shadow-lg active:scale-[0.97] transition-all mt-4 uppercase tracking-[0.2em] ${currentTheme.btn}`}>
+                                        儲存變更
+                                    </button>
+                                </form>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* 旅程設定彈窗 */}
+                    {isTripModalOpen && (
+                        <div className="fixed inset-0 bg-black/20 backdrop-blur-sm z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-300">
+                            <div className="w-full max-w-lg bg-white rounded-t-3xl sm:rounded-3xl p-8 md:p-12 shadow-2xl animate-in slide-in-from-bottom-10 duration-500 max-h-[90vh] overflow-y-auto no-scrollbar border border-[#F0EEE9]">
+                                <div className="flex justify-between items-center mb-10">
+                                    <h3 className="text-xl font-bold text-[#4A4E52] tracking-widest uppercase opacity-80">行程設定</h3>
+                                    <button onClick={() => setIsTripModalOpen(false)} className="text-[#DED9D1] hover:text-[#5E6D72] transition-all p-2 rounded-full hover:bg-[#F8F7F4]"><Icon name="X" size={28} /></button>
+                                </div>
+                                <form onSubmit={handleSaveTripInfo} className="space-y-8">
+                                    <div className="border-b border-[#F0EEE9] focus-within:border-[#B1A796] transition-all py-2">
+                                        <label className="text-[11px] font-bold uppercase text-[#A6A29A] block mb-2 tracking-widest">標題</label>
+                                        <input type="text" required value={tripFormState.name} onChange={(e) => setTripFormState({...tripFormState, name: e.target.value})} className="w-full text-2xl font-bold focus:outline-none bg-transparent text-[#4A4E52]" />
+                                    </div>
+                                    <div className="border-b border-[#F0EEE9] focus-within:border-[#B1A796] transition-all py-2">
+                                        <label className="text-[11px] font-bold uppercase text-[#A6A29A] block mb-2 tracking-widest">規劃者</label>
+                                        <input type="text" value={tripFormState.author} onChange={(e) => setTripFormState({...tripFormState, author: e.target.value})} className="w-full text-lg font-bold focus:outline-none bg-transparent text-[#4A4E52]" />
+                                    </div>
+                                    <div className="border-b border-[#F0EEE9] focus-within:border-[#B1A796] transition-all py-2">
+                                        <label className="text-[11px] font-bold uppercase text-[#A6A29A] block mb-2 tracking-widest">簡介</label>
+                                        <textarea rows="2" value={tripFormState.description} onChange={(e) => setTripFormState({...tripFormState, description: e.target.value})} className="w-full text-sm font-bold text-[#8E9794] focus:outline-none resize-none bg-transparent" />
+                                    </div>
+                                    <div>
+                                        <label className="text-[13px] font-bold text-[#A6A29A] block mb-5 tracking-widest uppercase">色彩風格</label>
+                                        <div className="flex flex-wrap gap-4">
+                                            {THEMES.map((theme) => (
+                                                <button 
+                                                    key={theme.id} 
+                                                    type="button" 
+                                                    onClick={() => setTripFormState({...tripFormState, themeId: theme.id})} 
+                                                    className={`w-11 h-11 rounded-2xl ${theme.color} flex items-center justify-center transition-all ${tripFormState.themeId === theme.id ? 'ring-4 ring-[#F2F1ED] ring-offset-2 scale-110 shadow-md' : 'opacity-40 hover:opacity-100 hover:scale-105 border border-[#F0EEE9]'}`}
+                                                >
+                                                    {tripFormState.themeId === theme.id && <Icon name="Check" size={24} className="text-white" />}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    </div>
+                                    <button type="submit" className={`w-full py-5 text-white font-bold text-base rounded-2xl shadow-lg mt-4 uppercase tracking-[0.2em] transition-all active:scale-[0.97] ${currentTheme.btn}`}>
+                                        套用變更
+                                    </button>
+                                </form>
+                            </div>
+                        </div>
+                    )}
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
